@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32 Industrial Console</title>
+  <style>
+    :root {
+      --bg: #e9efec;
+      --panel: #ffffff;
+      --panel-2: #f5f8f6;
+      --line: #d5ddd9;
+      --ink: #102721;
+      --muted: #5d6f68;
+      --accent: #0d8b68;
+      --accent-soft: rgba(13,139,104,.12);
+      --warn: #cc8a1d;
+      --danger: #b44343;
+      --shadow: 0 14px 40px rgba(16,39,33,.07);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: "Segoe UI", "PingFang SC", sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(13,139,104,.14), transparent 28%),
+        radial-gradient(circle at top right, rgba(204,138,29,.10), transparent 22%),
+        var(--bg);
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 250px 1fr 340px;
+      min-height: 100vh;
+      gap: 18px;
+      padding: 18px;
+    }
+    .side, .main, .feed { min-width: 0; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+    }
+    .side.card, .feed.card { padding: 18px; }
+    .main { display: grid; gap: 18px; }
+    .main-top.card, .main-section.card { padding: 18px; }
+    .brand {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .subtle { color: var(--muted); }
+    .nav {
+      margin-top: 18px;
+      display: grid;
+      gap: 10px;
+    }
+    .nav a {
+      text-decoration: none;
+      color: var(--ink);
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      display: block;
+    }
+    .nav a.active {
+      background: linear-gradient(180deg, var(--accent-soft), rgba(255,255,255,.9));
+      border-color: rgba(13,139,104,.22);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+    .title {
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .account {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      gap: 18px;
+    }
+    .grid-2 { grid-template-columns: 1.1fr .9fr; }
+    .grid-3 { grid-template-columns: repeat(3, 1fr); }
+    .mini-card {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: linear-gradient(180deg, rgba(13,139,104,.04), rgba(255,255,255,.9));
+    }
+    .metric-label { color: var(--muted); font-size: 13px; }
+    .metric-value { margin-top: 6px; font-size: 24px; font-weight: 700; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .stack { display: grid; gap: 12px; }
+    button, input[type="submit"] {
+      border: 0;
+      border-radius: 12px;
+      padding: 10px 14px;
+      background: var(--accent);
+      color: white;
+      cursor: pointer;
+    }
+    button.secondary { background: #596a64; }
+    button.warn { background: var(--warn); color: #2a200b; }
+    button.danger { background: var(--danger); }
+    button.blocked { background: #9ca8a3; cursor: not-allowed; }
+    input, select {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: white;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    .mono { font-family: Consolas, "Courier New", monospace; }
+    .progress {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: #d6dfda;
+    }
+    .progress > span {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #53b798);
+    }
+    .device-card {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: white;
+      display: grid;
+      gap: 10px;
+    }
+    .kv {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 6px 10px;
+      font-size: 13px;
+    }
+    .kv div:nth-child(odd) { color: var(--muted); }
+    .feed h3, .main-section h3, .main-top h3 { margin: 0 0 12px; }
+    .notice {
+      padding: 12px;
+      border-radius: 14px;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      margin-bottom: 10px;
+    }
+    .notice.error { border-color: rgba(180,67,67,.25); background: rgba(180,67,67,.06); }
+    .notice.success { border-color: rgba(13,139,104,.20); background: rgba(13,139,104,.06); }
+    .notice.info { border-color: rgba(13,139,104,.14); }
+    .ops-list, .devices-list { display: grid; gap: 12px; }
+    .construction {
+      padding: 16px;
+      border-radius: 16px;
+      border: 1px dashed var(--line);
+      background: linear-gradient(180deg, rgba(204,138,29,.08), rgba(255,255,255,.9));
+    }
+    @media (max-width: 1400px) {
+      .app { grid-template-columns: 220px 1fr; }
+      .feed { grid-column: 1 / -1; }
+    }
+    @media (max-width: 980px) {
+      .app { grid-template-columns: 1fr; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="side card">
+      <div class="brand">ESP32 Control</div>
+      <div class="subtle">工业化节点控制台</div>
+      <nav class="nav">
+        <a href="/" class="active">控制面板</a>
+        <a href="#overview">总览</a>
+        <a href="#devices">设备</a>
+        <a href="#storage">文件系统</a>
+        <a href="/inference">自动拉取与推理</a>
+      </nav>
+      <div style="margin-top:20px;" class="construction">
+        <strong>施工中</strong>
+        <div class="subtle" style="margin-top:8px;">后续会加入自动发现节点、自动拉取最新数据、模型推理与结果回写。</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <section class="main-top card" id="overview">
+        <div class="topbar">
+          <div>
+            <div class="title">控制面板</div>
+            <div class="subtle">设备控制、文件管理、后台任务和通知中心</div>
+          </div>
+          <div class="account">
+            <div>
+              <div style="font-weight:600;">账号系统</div>
+              <div class="subtle" style="font-size:12px;">后续接入登录</div>
+            </div>
+            <span class="badge">Coming Soon</span>
+          </div>
+        </div>
+        <div class="grid grid-3">
+          <div class="mini-card">
+            <div class="metric-label">在线节点</div>
+            <div class="metric-value" id="metric-devices">0</div>
+          </div>
+          <div class="mini-card">
+            <div class="metric-label">后台操作中</div>
+            <div class="metric-value" id="metric-ops">0</div>
+          </div>
+          <div class="mini-card">
+            <div class="metric-label">未读消息</div>
+            <div class="metric-value" id="metric-notices">0</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="main-section card">
+        <div class="grid grid-2">
+          <div class="stack">
+            <div>
+              <h3>素材上传</h3>
+              <form id="upload-form" class="row">
+                <input type="file" id="asset-file" name="file" accept=".wav,.raw" required>
+                <input type="submit" value="上传素材">
+              </form>
+              <div class="progress" style="margin-top:10px;"><span id="upload-progress-bar" style="width:0%"></span></div>
+              <div id="upload-progress-text" class="subtle" style="margin-top:8px;">等待上传</div>
+              <div id="upload-result" class="subtle" style="margin-top:8px;"></div>
+            </div>
+            <div>
+              <h3>素材列表</h3>
+              <table>
+                <thead><tr><th>名称</th><th>大小</th><th>时间</th></tr></thead>
+                <tbody id="asset-table"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="stack">
+            <div>
+              <h3>设备控制</h3>
+              <div class="row">
+                <select id="device-select"></select>
+                <select id="asset-select"></select>
+              </div>
+              <div class="row" style="margin-top:10px;">
+                <button id="queue-download-btn" type="button">下发下载</button>
+                <button id="queue-record-btn" type="button">录音10秒并上传</button>
+                <button id="pull-all-btn" type="button" class="secondary">全部拉取回本地</button>
+                <button id="empty-trash-btn" type="button" class="warn">回收空间</button>
+                <button id="format-fs-btn" type="button" class="danger">格式化</button>
+              </div>
+              <div id="record-countdown" class="subtle" style="margin-top:10px;">录音任务待命</div>
+              <div class="subtle" style="margin-top:6px;">当设备处于后台操作中时，该设备会被阻断，直到任务完成或失败。</div>
+            </div>
+
+            <div>
+              <h3>后台任务</h3>
+              <div class="ops-list" id="operation-list"></div>
+            </div>
+
+            <div>
+              <h3>服务器录音文件</h3>
+              <table>
+                <thead><tr><th>名称</th><th>大小</th><th>时间</th></tr></thead>
+                <tbody id="recording-table"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="main-section card" id="devices">
+        <h3>设备总览</h3>
+        <div class="devices-list" id="device-cards"></div>
+      </section>
+
+      <section class="main-section card" id="storage">
+        <h3>文件系统浏览</h3>
+        <div class="row" style="margin-bottom:12px;">
+          <select id="file-device-select"></select>
+          <button id="refresh-files-btn" type="button" class="secondary">刷新文件列表</button>
+        </div>
+        <table>
+          <thead><tr><th>文件名</th><th>大小</th><th>时间</th><th>操作</th></tr></thead>
+          <tbody id="file-table"></tbody>
+        </table>
+        <div class="progress" style="margin-top:12px;"><span id="download-progress-bar" style="width:0%"></span></div>
+        <div id="download-progress-text" class="subtle" style="margin-top:8px;">等待下载</div>
+      </section>
+    </main>
+
+    <aside class="feed card">
+      <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="margin:0;">系统消息</h3>
+        <div class="row">
+          <button id="notice-read-all-btn" type="button" class="secondary">全部已读</button>
+          <button id="history-clear-btn" type="button" class="secondary">清理历史</button>
+          <button id="notice-clear-btn" type="button" class="danger">清空消息</button>
+        </div>
+      </div>
+      <div id="notice-list"></div>
+    </aside>
+  </div>
+
+  <script>
+    let overview = { devices: [], assets: [], recordings: [], tasks: [], operations: [], notifications: [] };
+    let lastFileRevisionByDevice = {};
+    let fileRefreshSeq = 0;
+    let fileRefreshController = null;
+
+    async function api(path, options = {}) {
+      const resp = await fetch(path, options);
+      if (!resp.ok) throw new Error(await resp.text() || `HTTP ${resp.status}`);
+      const type = resp.headers.get("content-type") || "";
+      return type.includes("application/json") ? resp.json() : resp.text();
+    }
+
+    function formatBytes(value) {
+      const n = Number(value || 0);
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${(n / 1024 / 1024).toFixed(2)} MB`;
+    }
+
+    function progressPercent(done, total) {
+      done = Number(done || 0); total = Number(total || 0);
+      if (!total) return 0;
+      return Math.min(100, Math.round(done * 100 / total));
+    }
+
+    function setUploadProgress(percent, text) {
+      document.getElementById("upload-progress-bar").style.width = `${percent}%`;
+      document.getElementById("upload-progress-text").textContent = text;
+    }
+
+    function setDownloadProgress(percent, text) {
+      document.getElementById("download-progress-bar").style.width = `${percent}%`;
+      document.getElementById("download-progress-text").textContent = text;
+    }
+
+    function findLatestRecordTask(deviceId) {
+      return (overview.tasks || []).find(item => item.device_id === deviceId && item.type === "record_upload") || null;
+    }
+
+    function updateRecordCountdown() {
+      const deviceId = document.getElementById("device-select")?.value || "";
+      const el = document.getElementById("record-countdown");
+      const btn = document.getElementById("queue-record-btn");
+      if (!deviceId) {
+        el.textContent = "录音任务待命";
+        btn.textContent = "录音10秒并上传";
+        btn.disabled = false;
+        btn.classList.remove("blocked");
+        return;
+      }
+      const device = overview.devices.find(item => item.device_id === deviceId);
+      if (!device) {
+        el.textContent = "录音任务待命";
+        btn.textContent = "录音10秒并上传";
+        btn.disabled = false;
+        btn.classList.remove("blocked");
+        return;
+      }
+      const recordTask = findLatestRecordTask(deviceId);
+      if (recordTask && (recordTask.status === "pending" || recordTask.status === "dispatched") && device.state !== "RECORDING" && device.state !== "UPLOADING") {
+        el.textContent = "录音任务已下发，等待设备开始采集";
+        btn.textContent = "等待开始";
+        btn.disabled = true;
+        btn.classList.add("blocked");
+        return;
+      }
+      if (device.state === "RECORDING" && Number(device.progress_total || 0) > 0) {
+        const totalBytes = Number(device.progress_total || 0);
+        const doneBytes = Number(device.progress || 0);
+        const remainingBytes = Math.max(0, totalBytes - doneBytes);
+        const remainingSeconds = Math.max(0, Math.ceil(remainingBytes / 88200));
+        const recordedSeconds = Math.min(10, Math.floor(doneBytes / 88200));
+        el.textContent = `设备正在录音，已录 ${recordedSeconds}s / 10s，剩余约 ${remainingSeconds}s`;
+        btn.textContent = `录音中 ${remainingSeconds}s`;
+        btn.disabled = true;
+        btn.classList.add("blocked");
+        return;
+      }
+      if (device.state === "UPLOADING") {
+        const uploadPct = progressPercent(device.progress, device.progress_total);
+        el.textContent = `录音已完成，正在上传 WAV 到服务器 (${uploadPct}%)`;
+        btn.textContent = `上传中 ${uploadPct}%`;
+        btn.disabled = true;
+        btn.classList.add("blocked");
+        return;
+      }
+      if (recordTask && recordTask.status === "done") {
+        el.textContent = recordTask.server_file_name ? `录音上传完成: ${recordTask.server_file_name}` : "录音上传完成";
+        btn.textContent = "录音10秒并上传";
+        btn.disabled = false;
+        btn.classList.remove("blocked");
+        return;
+      }
+      if (recordTask && recordTask.status === "error") {
+        el.textContent = `录音任务失败: ${recordTask.result || "未知错误"}`;
+        btn.textContent = "录音10秒并上传";
+        btn.disabled = false;
+        btn.classList.remove("blocked");
+        return;
+      }
+      if (device.active_operation) {
+        el.textContent = `设备当前被后台操作占用: ${device.active_operation.title}`;
+        btn.textContent = "录音10秒并上传";
+        btn.disabled = true;
+        btn.classList.add("blocked");
+        return;
+      }
+      el.textContent = "录音任务待命";
+      btn.textContent = "录音10秒并上传";
+      btn.disabled = false;
+      btn.classList.remove("blocked");
+    }
+
+    function renderOverview() {
+      document.getElementById("metric-devices").textContent = overview.devices.length;
+      document.getElementById("metric-ops").textContent = overview.operations.filter(item => item.status === "queued" || item.status === "running").length;
+      document.getElementById("metric-notices").textContent = overview.notifications.filter(item => !item.read).length;
+
+      const deviceCards = document.getElementById("device-cards");
+      const deviceSelect = document.getElementById("device-select");
+      const fileDeviceSelect = document.getElementById("file-device-select");
+      const assetSelect = document.getElementById("asset-select");
+      const assetTable = document.getElementById("asset-table");
+      const recordingTable = document.getElementById("recording-table");
+      const operationList = document.getElementById("operation-list");
+      const noticeList = document.getElementById("notice-list");
+
+      deviceCards.innerHTML = "";
+      deviceSelect.innerHTML = "";
+      fileDeviceSelect.innerHTML = "";
+      assetSelect.innerHTML = "";
+      assetTable.innerHTML = "";
+      recordingTable.innerHTML = "";
+      operationList.innerHTML = "";
+      noticeList.innerHTML = "";
+
+      overview.devices.forEach((device) => {
+        const blocked = !!device.active_operation;
+        const pct = progressPercent(device.progress, device.progress_total);
+        const card = document.createElement("div");
+        card.className = "device-card";
+        card.innerHTML = `
+          <div class="row" style="justify-content:space-between;">
+            <div><strong>${device.device_id}</strong> <span class="badge">${device.state || "UNKNOWN"}</span></div>
+            <div class="subtle">${device.last_seen || "-"}</div>
+          </div>
+          <div class="kv">
+            <div>局域网地址</div><div class="mono">${device.local_ip || "-"}:${device.http_port || 80}</div>
+            <div>当前任务</div><div>${device.current_task_id || "-"}</div>
+            <div>当前文件</div><div>${device.current_file || "-"}</div>
+            <div>占用 / 空闲</div><div>${formatBytes(device.used_bytes)} / ${formatBytes(device.free_bytes)}</div>
+            <div>可回收 / 可复用</div><div>${formatBytes(device.reclaimable_bytes)} / ${formatBytes(device.reusable_bytes)}</div>
+            <div>文件数</div><div>${device.file_count || 0}</div>
+            <div>设备锁定</div><div>${blocked ? `${device.active_operation.title} (${device.active_operation.progress}%)` : "否"}</div>
+            <div>最后错误</div><div>${device.last_error || "-"}</div>
+          </div>
+          <div class="progress"><span style="width:${pct}%"></span></div>
+          <div class="subtle">${pct}% (${formatBytes(device.progress)} / ${formatBytes(device.progress_total)})</div>
+        `;
+        deviceCards.appendChild(card);
+
+        deviceSelect.add(new Option(blocked ? `${device.device_id} [忙]` : device.device_id, device.device_id));
+        fileDeviceSelect.add(new Option(device.device_id, device.device_id));
+      });
+
+      overview.assets.forEach((asset) => {
+        assetTable.insertAdjacentHTML("beforeend", `<tr><td class="mono">${asset.name}</td><td>${formatBytes(asset.size_bytes)}</td><td>${asset.updated_at_text}</td></tr>`);
+        assetSelect.add(new Option(asset.name, asset.name));
+      });
+
+      overview.recordings.forEach((item) => {
+        recordingTable.insertAdjacentHTML("beforeend", `<tr><td><a class="mono" href="${item.url}">${item.name}</a></td><td>${formatBytes(item.size_bytes)}</td><td>${item.updated_at_text}</td></tr>`);
+      });
+
+      overview.operations.forEach((op) => {
+        operationList.insertAdjacentHTML("beforeend", `
+          <div class="notice ${op.status === 'error' ? 'error' : op.status === 'done' ? 'success' : 'info'}">
+            <div class="row" style="justify-content:space-between;">
+              <strong>${op.title}</strong>
+              <span class="badge">${op.status}</span>
+            </div>
+            <div class="subtle" style="margin-top:6px;">${op.message || "-"}</div>
+            <div class="progress" style="margin-top:8px;"><span style="width:${op.progress || 0}%"></span></div>
+            <div class="subtle" style="margin-top:6px;">${op.progress || 0}%</div>
+          </div>
+        `);
+      });
+
+      overview.notifications.forEach((item) => {
+        noticeList.insertAdjacentHTML("beforeend", `
+          <div class="notice ${item.level}">
+            <div class="row" style="justify-content:space-between;">
+              <strong>${item.title}</strong>
+              <span class="subtle">${item.created_at}</span>
+            </div>
+            <div class="subtle" style="margin-top:6px;">${item.message}</div>
+          </div>
+        `);
+      });
+
+      updateRecordCountdown();
+    }
+
+    async function refreshOverview() {
+      const selectedDevice = document.getElementById("file-device-select")?.value || "";
+      const lastRevision = selectedDevice ? lastFileRevisionByDevice[selectedDevice] : undefined;
+      overview = await api("/api/overview");
+      renderOverview();
+      const currentDevice = document.getElementById("file-device-select")?.value || selectedDevice;
+      if (!currentDevice) return;
+      const device = overview.devices.find(item => item.device_id === currentDevice);
+      if (!device) return;
+      const rev = Number(device.fs_revision || 0);
+      if (lastRevision === undefined || lastRevision !== rev) await refreshFiles();
+    }
+
+    async function refreshFiles() {
+      const mySeq = ++fileRefreshSeq;
+      const table = document.getElementById("file-table");
+      const deviceId = document.getElementById("file-device-select").value;
+      table.innerHTML = "";
+      if (!deviceId) return;
+      if (fileRefreshController) fileRefreshController.abort();
+      fileRefreshController = new AbortController();
+      const signal = fileRefreshController.signal;
+      try {
+        const device = overview.devices.find(item => item.device_id === deviceId);
+        let data;
+        if (device?.local_ip) {
+          try {
+            const resp = await fetch(`http://${device.local_ip}:${device.http_port || 80}/api/files`, { signal });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            data = await resp.json();
+          } catch (_) {
+            data = await api(`/api/devices/${encodeURIComponent(deviceId)}/files`);
+          }
+        } else {
+          data = await api(`/api/devices/${encodeURIComponent(deviceId)}/files`);
+        }
+        if (mySeq !== fileRefreshSeq) return;
+        lastFileRevisionByDevice[deviceId] = Number(data.revision || 0);
+        const files = data.files || [];
+        table.innerHTML = "";
+        files.forEach((item) => {
+          table.insertAdjacentHTML("beforeend", `
+            <tr>
+              <td class="mono">${item.name}</td>
+              <td>${formatBytes(item.size_bytes)}</td>
+              <td>${item.created_local || "-"}</td>
+              <td class="row">
+                <button type="button" class="secondary" onclick="downloadFile('${deviceId}', '${item.name}')">下载</button>
+                <button type="button" class="danger" onclick="deleteFile('${deviceId}', '${item.name}')">删除</button>
+              </td>
+            </tr>
+          `);
+        });
+      } catch (err) {
+        if (err.name === "AbortError" || mySeq !== fileRefreshSeq) return;
+        table.innerHTML = `<tr><td colspan="4" class="subtle">${err.message}</td></tr>`;
+      } finally {
+        fileRefreshController = null;
+      }
+    }
+
+    async function downloadFile(deviceId, name) {
+      setDownloadProgress(0, `准备下载 ${name}`);
+      const resp = await fetch(`/api/devices/${encodeURIComponent(deviceId)}/download?name=${encodeURIComponent(name)}`);
+      if (!resp.ok) {
+        setDownloadProgress(0, `下载失败: ${await resp.text()}`);
+        return;
+      }
+      const total = Number(resp.headers.get("content-length") || 0);
+      const reader = resp.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.length;
+        const percent = total ? Math.round(received * 100 / total) : 0;
+        setDownloadProgress(percent, total ? `下载中 ${percent}% (${formatBytes(received)} / ${formatBytes(total)})` : `下载中 ${formatBytes(received)}`);
+      }
+      const blob = new Blob(chunks, { type: resp.headers.get("content-type") || "application/octet-stream" });
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(href);
+      setDownloadProgress(100, `下载完成 ${name}`);
+    }
+
+    async function deleteFile(deviceId, name) {
+      if (!confirm(`删除设备文件 ${name} ?`)) return;
+      await fetch(`/api/devices/${encodeURIComponent(deviceId)}/files?name=${encodeURIComponent(name)}`, { method: "DELETE" });
+      await refreshOverview();
+      await refreshFiles();
+    }
+
+    async function postOperation(path, confirmText) {
+      if (confirmText && !confirm(confirmText)) return;
+      try {
+        await api(path, { method: "POST" });
+      } catch (err) {
+        alert(err.message);
+      }
+      await refreshOverview();
+    }
+
+    document.getElementById("upload-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const fileInput = document.getElementById("asset-file");
+      if (!fileInput.files.length) return;
+      const formData = new FormData();
+      formData.append("file", fileInput.files[0]);
+      setUploadProgress(0, `准备上传 ${fileInput.files[0].name}`);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/assets", true);
+      xhr.upload.onprogress = (e) => {
+        if (!e.lengthComputable) {
+          setUploadProgress(0, `上传中 ${formatBytes(e.loaded)}`);
+          return;
+        }
+        const percent = Math.round(e.loaded * 100 / e.total);
+        setUploadProgress(percent, `上传中 ${percent}% (${formatBytes(e.loaded)} / ${formatBytes(e.total)})`);
+      };
+      xhr.onload = async () => {
+        document.getElementById("upload-result").textContent = xhr.responseText;
+        if (xhr.status >= 200 && xhr.status < 300) {
+          setUploadProgress(100, `上传完成 ${fileInput.files[0].name}`);
+          fileInput.value = "";
+          await refreshOverview();
+        } else {
+          setUploadProgress(0, `上传失败 HTTP ${xhr.status}`);
+        }
+      };
+      xhr.onerror = () => setUploadProgress(0, "上传失败，网络错误");
+      xhr.send(formData);
+    });
+
+    document.getElementById("queue-download-btn").addEventListener("click", async () => {
+      const deviceId = document.getElementById("device-select").value;
+      const assetName = document.getElementById("asset-select").value;
+      if (!deviceId || !assetName) return;
+      try {
+        await api("/api/devices/queue-download", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device_id: deviceId, asset_name: assetName }),
+        });
+      } catch (err) {
+        alert(err.message);
+      }
+      await refreshOverview();
+    });
+
+    document.getElementById("queue-record-btn").addEventListener("click", async () => {
+      const deviceId = document.getElementById("device-select").value;
+      if (!deviceId) return;
+      const btn = document.getElementById("queue-record-btn");
+      const text = document.getElementById("record-countdown");
+      btn.disabled = true;
+      btn.classList.add("blocked");
+      btn.textContent = "下发中";
+      text.textContent = "正在向设备下发 10 秒录音任务";
+      try {
+        await api("/api/devices/queue-record-upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device_id: deviceId, duration_ms: 10000 }),
+        });
+        text.textContent = "录音任务已下发，等待设备开始采集";
+      } catch (err) {
+        alert(err.message);
+        text.textContent = `录音任务下发失败: ${err.message}`;
+        btn.disabled = false;
+        btn.classList.remove("blocked");
+        btn.textContent = "录音10秒并上传";
+      }
+      await refreshOverview();
+    });
+
+    document.getElementById("pull-all-btn").addEventListener("click", async () => {
+      const deviceId = document.getElementById("device-select").value;
+      if (!deviceId) return;
+      await postOperation(`/api/devices/${encodeURIComponent(deviceId)}/operations/pull-all`, `确认拉取 ${deviceId} 的全部文件到服务器本地?`);
+    });
+
+    document.getElementById("empty-trash-btn").addEventListener("click", async () => {
+      const deviceId = document.getElementById("device-select").value;
+      if (!deviceId) return;
+      await postOperation(`/api/devices/${encodeURIComponent(deviceId)}/operations/empty-trash`, `确认对 ${deviceId} 执行空间回收?`);
+    });
+
+    document.getElementById("format-fs-btn").addEventListener("click", async () => {
+      const deviceId = document.getElementById("device-select").value;
+      if (!deviceId) return;
+      await postOperation(`/api/devices/${encodeURIComponent(deviceId)}/operations/format`, `确认格式化 ${deviceId} 的外挂 Flash 文件系统?`);
+    });
+
+    document.getElementById("refresh-files-btn").addEventListener("click", refreshFiles);
+    document.getElementById("file-device-select").addEventListener("change", refreshFiles);
+    document.getElementById("notice-read-all-btn").addEventListener("click", async () => {
+      await api("/api/notifications/read-all", { method: "POST" });
+      await refreshOverview();
+    });
+    document.getElementById("history-clear-btn").addEventListener("click", async () => {
+      if (!confirm("确认清理已完成、已失败、已取消的后台任务和操作历史?")) return;
+      await api("/api/history", { method: "DELETE" });
+      await refreshOverview();
+    });
+    document.getElementById("notice-clear-btn").addEventListener("click", async () => {
+      if (!confirm("确认清空所有系统消息?")) return;
+      await api("/api/notifications", { method: "DELETE" });
+      await refreshOverview();
+    });
+
+    refreshOverview().then(refreshFiles);
+    setInterval(refreshOverview, 3000);
+  </script>
+</body>
+</html>
